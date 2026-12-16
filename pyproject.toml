@@ -37,6 +37,14 @@ members = ["packages/data_verification"]
 
 [tool.uv.sources]
 data-verification = { workspace = true }
+# RTX 50 系列（sm_120）需要 CUDA 12.8 版的 torch；PyPI 預設的 cu126 版沒有 sm_120 kernel。
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
