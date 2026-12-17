@@ -83,6 +83,13 @@ _PLACE_X_SIGNS = (+1.0, -1.0)  # fork → +x of plate, knife → -x of plate
 _PHASE_DURATIONS_PER_OBJECT = (180, 130, 20, 160, 170, 15, 50)
 _PHASES_PER_OBJECT = len(_PHASE_DURATIONS_PER_OBJECT)
 
+# Joint-space return to the rest pose before every object after the first
+# (steps at 60 Hz). Without it, a far knife (large y) can leave the elbow
+# (panda_joint4) at its joint limit after the knife is placed; the DLS IK
+# cannot leave that singular pose, so the arm never reaches the fork.
+_RETURN_TO_REST_STEPS = 120
+_RETURN_PHASE = -1
+
 
 def _constant_gripper(num_envs: int, device: torch.device, value: float) -> torch.Tensor:
     return torch.full((num_envs, 1), value, device=device)
@@ -156,7 +163,11 @@ class CutleryArrangementStateMachine(StateMachineBase):
     The action vector is ``[panda_joint1, ..., panda_joint7, gripper]``.
     """
 
-    MAX_STEPS: int = len(_PICK_ORDER) * sum(_PHASE_DURATIONS_PER_OBJECT) + 100
+    MAX_STEPS: int = (
+        len(_PICK_ORDER) * sum(_PHASE_DURATIONS_PER_OBJECT)
+        + (len(_PICK_ORDER) - 1) * _RETURN_TO_REST_STEPS
+        + 100
+    )
 
     def __init__(self) -> None:
         self._step_count: int = 0
@@ -172,7 +183,19 @@ class CutleryArrangementStateMachine(StateMachineBase):
         self._gripper_down_yaw_offset_w: torch.Tensor | None = None
         self._current_object_idx: int = 0
         self._event: int = 0
-        self._events_dt: list[int] = list(_PHASE_DURATIONS_PER_OBJECT) * len(_PICK_ORDER)
+        # One (object index, phase) entry per event; phase _RETURN_PHASE is the
+        # joint-space return to the rest pose between two objects.
+        self._schedule: list[tuple[int, int]] = []
+        self._events_dt: list[int] = []
+        for obj_idx in range(len(_PICK_ORDER)):
+            if obj_idx > 0:
+                self._schedule.append((obj_idx, _RETURN_PHASE))
+                self._events_dt.append(_RETURN_TO_REST_STEPS)
+            for phase, duration in enumerate(_PHASE_DURATIONS_PER_OBJECT):
+                self._schedule.append((obj_idx, phase))
+                self._events_dt.append(duration)
+        self._return_start_q: torch.Tensor | None = None
+        self._lift_anchor_w: torch.Tensor | None = None
 
     # ------------------------------------------------------------------
     # StateMachineBase interface
@@ -253,7 +276,9 @@ class CutleryArrangementStateMachine(StateMachineBase):
         if self._step_count == 0 and self._event == 0:
             self._initial_ee_pos_w = self._ee_pos_w(robot).clone()
 
-        phase_in_cycle = self._event % _PHASES_PER_OBJECT
+        phase_in_cycle = self._schedule[self._event][1]
+        if phase_in_cycle == _RETURN_PHASE:
+            return self._return_to_rest_action(robot, num_envs, device)
 
         target_quat_w = self._gripper_down_quat_w(
             obj_quat_w,
@@ -314,7 +339,13 @@ class CutleryArrangementStateMachine(StateMachineBase):
         return target, _constant_gripper(num_envs, device, _GRIPPER_CLOSE)
 
     def _phase_lift(self, obj_pos_w, num_envs, device):
-        target = obj_pos_w.clone()
+        # Latch the object position at the start of the lift. A target that
+        # follows the grasped object rises with it, so the hand keeps climbing
+        # until the arm runs out of reach (for a far knife the elbow then locks
+        # straight during the transport).
+        if self._step_count == 0 or self._lift_anchor_w is None:
+            self._lift_anchor_w = obj_pos_w.clone()
+        target = self._lift_anchor_w.clone()
         target[:, 2] += _LIFT_Z_OFFSET
         return target, _constant_gripper(num_envs, device, _GRIPPER_CLOSE)
 
@@ -332,6 +363,17 @@ class CutleryArrangementStateMachine(StateMachineBase):
         target = place_pos_w.clone()
         target[:, 2] += _LIFT_Z_OFFSET
         return target, _constant_gripper(num_envs, device, _GRIPPER_OPEN)
+
+    def _return_to_rest_action(self, robot, num_envs, device) -> torch.Tensor:
+        """Move the arm joints smoothly from where they are to the rest pose, gripper open."""
+        arm_q = self._arm_joint_pos(robot)
+        if self._step_count == 0 or self._return_start_q is None:
+            self._return_start_q = arm_q.clone()
+        rest_q = self._rest_joint_pos[:, self._arm_joint_ids]
+        alpha = min((self._step_count + 1) / self._events_dt[self._event], 1.0)
+        alpha = alpha * alpha * (3.0 - 2.0 * alpha)  # smoothstep: slow start and stop
+        joint_pos_target = (1.0 - alpha) * self._return_start_q + alpha * rest_q
+        return torch.cat([joint_pos_target, _constant_gripper(num_envs, device, _GRIPPER_OPEN)], dim=-1)
 
     # ------------------------------------------------------------------
     # Timeline
@@ -352,7 +394,7 @@ class CutleryArrangementStateMachine(StateMachineBase):
             self._episode_done = True
             return
 
-        new_obj_idx = self._event // _PHASES_PER_OBJECT
+        new_obj_idx = self._schedule[self._event][0]
         if new_obj_idx != self._current_object_idx:
             self._current_object_idx = new_obj_idx
             self._initial_ee_pos_w = None
@@ -361,6 +403,8 @@ class CutleryArrangementStateMachine(StateMachineBase):
 
     def reset(self) -> None:
         self._step_count = 0
+        self._return_start_q = None
+        self._lift_anchor_w = None
         self._episode_done = False
         self._event = 0
         self._current_object_idx = 0
