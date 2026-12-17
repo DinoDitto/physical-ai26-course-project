@@ -83,7 +83,7 @@ class CutleryArrangementSceneCfg(SingleArmFrankaTaskSceneCfg):
             usd_path=str(DINING_OBJECTS_ROOT / "Knife" / "knife.usd"),
             mass_props=MassPropertiesCfg(mass=0.1),
         ),
-        init_state=RigidObjectCfg.InitialStateCfg(pos=(6.8, 3.05, 0.75), rot=(0.0, 0.0, 0.0, 1.0)),
+        init_state=RigidObjectCfg.InitialStateCfg(pos=(6.95, 3.15, 0.75), rot=(0.0, 0.0, 0.0, 1.0)),
     )
 
     fork: RigidObjectCfg = RigidObjectCfg(
@@ -92,7 +92,7 @@ class CutleryArrangementSceneCfg(SingleArmFrankaTaskSceneCfg):
             usd_path=str(DINING_OBJECTS_ROOT / "Fork" / "fork.usd"),
             mass_props=MassPropertiesCfg(mass=0.1),
         ),
-        init_state=RigidObjectCfg.InitialStateCfg(pos=(7.1, 3.0, 0.75), rot=(1.0, 0.0, 0.0, 0.0)),
+        init_state=RigidObjectCfg.InitialStateCfg(pos=(7.05, 3.05, 0.75), rot=(1.0, 0.0, 0.0, 0.0)),
     )
 
 
@@ -199,13 +199,13 @@ class CutleryArrangementEnvCfg(SingleArmFrankaTaskEnvCfg):
                 randomize_objects_apart(
                     pose_ranges={
                         "knife": {
-                            "x": (-0.05, 0.05),
-                            "y": (-0.05, 0.05),
+                            "x": (-0.07, 0.07),
+                            "y": (-0.07, 0.07),
                             "z": (0.0, 0.0),
                         },
                         "fork": {
-                            "x": (0.02, 0.05),
-                            "y": (0.02, 0.05),
+                            "x": (-0.07, 0.07),
+                            "y": (-0.05, 0.07),
                             "z": (0.0, 0.0),
                         },
                     },
