@@ -47,6 +47,13 @@ _GRIPPER_DOWN_ROLL_W = math.pi
 _GRIPPER_DOWN_PITCH_W = 0.0
 _GRIPPER_DOWN_YAW_OFFSET_RANGE = (-0.15, 0.15)
 
+# HG-DAgger takeover (used only by takeover(); the normal datagen flow never reaches it)
+_RECOVERY_STEPS = 40  # open the gripper and back off upward before restarting phase 0
+_RECOVERY_LIFT_DZ = 0.05
+_FINGER_OPEN_POS = 0.04
+_FINGER_CLOSED_THRESHOLD = 0.035  # mean finger joint position below this counts as "closed"
+_TAKEOVER_STAGE_TO_EVENT = {"S0": 0, "S1": 4, "S2": 5, "S3": 6}
+
 _SUCCESS_X_RANGE = (-0.05, 0.05)
 _SUCCESS_Y_RANGE = (-0.05, 0.05)
 
@@ -128,6 +135,10 @@ class CupStackingStateMachine(StateMachineBase):
         self._gripper_down_yaw_w: torch.Tensor | None = None
         self._gripper_down_yaw_offset_w: torch.Tensor | None = None
         self._event: int = 0
+        # HG-DAgger takeover state; inactive (0 / None) unless takeover() is called.
+        self._recovery_steps_left: int = 0
+        self._recovery_start_pos_w: torch.Tensor | None = None
+        self._takeover_start_pos_w: torch.Tensor | None = None
         self._events_dt = [
             160,  # Phase 0: Move above the blue cup
             80,  # Phase 1: Approach down to the blue cup
@@ -205,11 +216,18 @@ class CupStackingStateMachine(StateMachineBase):
         num_envs = env.num_envs
         step = self._step_count
 
+        target_quat_w = self._gripper_down_quat_w(robot, num_envs, device, robot.data.root_quat_w.dtype)
+        if self._recovery_steps_left > 0:
+            # Takeover recovery: open the gripper and back off straight up.
+            target_pos_w = self._recovery_start_pos_w.clone()
+            target_pos_w[:, 2] += _RECOVERY_LIFT_DZ
+            gripper_cmd = _constant_gripper(num_envs, device, _GRIPPER_OPEN)
+            return self._joint_position_franka_action(env, target_pos_w, target_quat_w, gripper_cmd)
+
         if step == 0:
             if self._event == 0:
                 self._initial_ee_pos_w = self._ee_pos_w(robot).clone()
 
-        target_quat_w = self._gripper_down_quat_w(robot, num_envs, device, robot.data.root_quat_w.dtype)
         if self._event == 0:
             target_pos_w, gripper_cmd = self._phase_move_above_target(blue_cup_pos_w, num_envs, device)
         elif self._event == 1:
@@ -220,6 +238,8 @@ class CupStackingStateMachine(StateMachineBase):
             target_pos_w, gripper_cmd = self._phase_lift_blue(blue_cup_pos_w, num_envs, device)
         elif self._event == 4:
             target_pos_w, gripper_cmd = self._phase_move_above_pink(pink_cup_pos_w, num_envs, device)
+            if self._takeover_start_pos_w is not None:
+                target_pos_w = self._takeover_interp(target_pos_w, self._events_dt[4])
         elif self._event == 5:
             target_pos_w, gripper_cmd = self._phase_lower_to_release(pink_cup_pos_w, num_envs, device)
         else:
@@ -272,6 +292,13 @@ class CupStackingStateMachine(StateMachineBase):
         if self._episode_done:
             return
 
+        if self._recovery_steps_left > 0:
+            self._recovery_steps_left -= 1
+            if self._recovery_steps_left == 0:
+                self._event = 0
+                self._step_count = 0
+            return
+
         self._step_count += 1
         if self._step_count < self._events_dt[self._event]:
             return
@@ -294,6 +321,76 @@ class CupStackingStateMachine(StateMachineBase):
         self._pink_retreat_target_w = None
         self._gripper_down_yaw_w = None
         self._gripper_down_yaw_offset_w = None
+        self._recovery_steps_left = 0
+        self._recovery_start_pos_w = None
+        self._takeover_start_pos_w = None
+
+    # ------------------------------------------------------------------
+    # HG-DAgger takeover
+    # ------------------------------------------------------------------
+
+    def gripper_is_closed(self, env) -> torch.Tensor:
+        """(num_envs,) bool: mean finger joint position is below the closed threshold."""
+        robot = env.scene["robot"]
+        finger_ids = [i for i, name in enumerate(robot.data.joint_names) if "finger" in name]
+        return robot.data.joint_pos[:, finger_ids].mean(dim=-1) < _FINGER_CLOSED_THRESHOLD
+
+    def takeover(self, env, stage: str, gripper_closed: bool | None = None) -> None:
+        """Take over from the current simulator state (HG-DAgger expert).
+
+        ``stage`` is the task-progress stage the gate detected:
+
+        - ``"S0"`` (cup not grasped): restart from phase 0, interpolating from the
+          current hand position. If the gripper is closed (``gripper_closed``, or
+          inferred from the finger joints when None), first open it and back off
+          upward for ``_RECOVERY_STEPS`` steps.
+        - ``"S1"`` (cup lifted in hand): phase 4, interpolating from the current
+          hand position, rising before moving sideways.
+        - ``"S2"`` (cup held above the pink cup): phase 5, lower and release.
+        - ``"S3"`` (already stacked): phase 6, release and move away.
+
+        The hand yaw target is re-read from the current hand heading. In S0 the
+        usual random yaw offset is drawn; in S1/S2/S3 the offset is zero so a held
+        cup is not rotated. Assumes ``num_envs == 1`` semantics (one stage for all envs).
+        """
+        if stage not in _TAKEOVER_STAGE_TO_EVENT:
+            raise ValueError(f"Unknown takeover stage {stage!r}; expected one of {list(_TAKEOVER_STAGE_TO_EVENT)}")
+        robot = env.scene["robot"]
+        num_envs, device = env.num_envs, env.device
+        dtype = robot.data.root_quat_w.dtype
+
+        self.reset()
+        self._event = _TAKEOVER_STAGE_TO_EVENT[stage]
+        self._step_count = 0
+
+        base_yaw = self._current_hand_heading_yaw_w(robot).to(device=device, dtype=dtype)
+        if stage == "S0":
+            self._gripper_down_yaw_offset_w = torch.empty(num_envs, device=device, dtype=dtype).uniform_(
+                _GRIPPER_DOWN_YAW_OFFSET_RANGE[0], _GRIPPER_DOWN_YAW_OFFSET_RANGE[1]
+            )
+        else:
+            self._gripper_down_yaw_offset_w = torch.zeros(num_envs, device=device, dtype=dtype)
+        self._gripper_down_yaw_w = (base_yaw + self._gripper_down_yaw_offset_w).clone()
+
+        ee_pos_w = self._ee_pos_w(robot).clone()
+        if stage == "S0":
+            if gripper_closed is None:
+                gripper_closed = bool(self.gripper_is_closed(env).any().item())
+            if gripper_closed:
+                self._recovery_steps_left = _RECOVERY_STEPS
+                self._recovery_start_pos_w = ee_pos_w
+            # phase 0 records the current hand position as its start at step 0
+        elif stage == "S1":
+            self._takeover_start_pos_w = ee_pos_w
+
+    def _takeover_interp(self, target_pos_w: torch.Tensor, duration: int) -> torch.Tensor:
+        """Blend from the takeover hand position to the phase target; height leads (reaches it at half time)."""
+        alpha = min(self._step_count / max(duration - 1, 1), 1.0)
+        alpha_z = min(2.0 * alpha, 1.0)
+        start = self._takeover_start_pos_w
+        out = (1.0 - alpha) * start + alpha * target_pos_w
+        out[:, 2] = (1.0 - alpha_z) * start[:, 2] + alpha_z * target_pos_w[:, 2]
+        return out
 
     # ------------------------------------------------------------------
     def _ee_pos_w(self, robot) -> torch.Tensor:
