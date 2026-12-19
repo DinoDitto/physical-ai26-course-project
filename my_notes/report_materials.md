@@ -27,6 +27,7 @@
 | `takeover_keyframes_1001/1002/1015.png` | 同上，但專家最後失敗（杯子倒） | 可以當「專家也有極限」的例子 |
 | `same_scene_eval33_final.png` | **前後對比**：同一題（第 33 題，藍杯在最遠角落）三個模型的最後畫面：r1r2 失敗、第 1 輪失敗、第 2 輪成功 | 這題第 1 輪也失敗，是第 2 輪才學會的例子 |
 | `same_scene_eval29_final.png` | 同上，第 29 題 | 同上 |
+| `loss_curves.png` | 6 個模型的 ACT 訓練 loss 曲線（左：全程對數刻度；右：後 50k 步放大），圖例附 rollout 成功率 | 作業 §6.4 要求的 training loss 曲線。loss 最低的 r1 成功率最差（10%），loss 最高的第 2 輪最好（92%）：loss 不能代表成功率。d5（r1r2r3ac）沒畫，只畫報告用到的對照組 d5b |
 | `coverage/<模型>__blue_cup.png`、`__pink_cup.png` | `store.py compare` 的熱度圖：左邊是資料每格幾集，右邊是測試每格成功率 | r1r2r3ab、r1r2r3abb2 的左圖用的是 r1r2r3a 的 store（r3b 片段第一幀不是初始位置，不能算覆蓋） |
 
 ## 影片（`my_notes/videos/r3/`，30 fps，約即時速度）
@@ -53,9 +54,20 @@
 | r1r2r3ab | 第 516 步 time | 第 506 步 time |
 | r1r2r3abb2 | 不會觸發（自己成功） | 不會觸發（自己成功） |
 
+## 作業 §6.4 要求、但還沒準備好的項目（2026-12-20 盤點）
+
+| 作業要求 | 現況 |
+|---|---|
+| Training loss 曲線 | 已補：`loss_curves.png`（`scripts/r3/plot_loss_curves.py` 從訓練 log 畫出） |
+| Resources：最佳 checkpoint 的連結 | 已上傳（2026-12-20，公開）：https://huggingface.co/DinoDitto/cup-act-r1r2r3abb2（第 100000 步） |
+| Data Collection：各收集方法的集數比例 | 數字在 `r3_hgdagger_results.md`，報告要整理成「state machine 完整示範 vs HG-DAgger 接手片段」的比例 |
+| Work Distribution（分工與百分比） | 需要和組員討論 |
+| Discussion（心得、挑戰、教訓） | 需要使用者自己寫，可參考學習紀錄的「我的理解」 |
+
 ## 重新產生
 
 ```bash
+.venv/bin/python scripts/r3/plot_loss_curves.py                  # 訓練 loss 曲線（幾秒）
 scripts/r3/film_report_videos.sh                                 # 拍影格（約 15 分鐘，GPU）
 .venv/bin/python scripts/r3/make_report_videos.py                # 合成影片和關鍵影格圖（約 15 分鐘）
 .venv/bin/python scripts/r3/make_report_videos.py --only keyframes   # 只重做關鍵影格圖
