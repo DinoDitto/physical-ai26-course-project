@@ -1,5 +1,5 @@
 """r3 報告圖（M7）。輸出到 my_notes/figures/r3/。
-用法: .venv/bin/python scripts/r3/make_r3_figures.py [對照組 rollout jsonl]"""
+用法: .venv/bin/python scripts/r3/make_r3_figures.py [對照組 rollout jsonl] [第 2 輪 rollout jsonl]"""
 import collections, json, os, sys
 import matplotlib
 matplotlib.use("Agg")
@@ -10,7 +10,7 @@ font_manager.fontManager.addfont("/usr/share/fonts/opentype/noto/NotoSansCJK-Reg
 plt.rcParams.update({"font.family": "Noto Sans CJK TC", "font.size": 11, "axes.spines.top": False,
                      "axes.spines.right": False, "axes.edgecolor": "#666666", "xtick.color": "#666666",
                      "ytick.color": "#666666", "axes.labelcolor": "#191919", "text.color": "#191919"})
-SLOTS = ["#257de0", "#f47230", "#00b894", "#f2a600"]  # 預設調色盤 slot 1~4，固定順序
+SLOTS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"]  # 預設調色盤 slot 1~5，固定順序
 OUT = "my_notes/figures/r3"; os.makedirs(OUT, exist_ok=True)
 
 runs = [("r1r2（50 集）", "outputs/rollout/20261218-203616.jsonl"),
@@ -18,6 +18,8 @@ runs = [("r1r2（50 集）", "outputs/rollout/20261218-203616.jsonl"),
         ("r1r2r3ab（118 集，含 HG-DAgger）", "outputs/rollout/20261219-114600.jsonl")]
 if len(sys.argv) > 1:
     runs.append(("r1r2r3ac2（同幀數對照，125 集）", sys.argv[1]))
+if len(sys.argv) > 2:
+    runs.append(("r1r2r3abb2（HG-DAgger 第 2 輪，148 集）", sys.argv[2]))
 load = lambda p: {d["episode"]: d for d in map(json.loads, open(p)) if d["type"] == "episode"}
 R = [(n, load(p)) for n, p in runs]
 ks = sorted(R[0][1])
@@ -26,7 +28,7 @@ groups = [("全部", lambda o: True), ("藍杯 x<8.85", lambda o: o["blue_cup"][
           ("其他區域", lambda o: not (o["blue_cup"][0] < 8.85 or o["pink_cup"][1] < 6.43))]
 
 # 圖 1：各區域成功率（分組長條）
-fig, ax = plt.subplots(figsize=(9, 4.5))
+fig, ax = plt.subplots(figsize=(10, 5.6))
 w = 0.8 / len(R)
 for gi, (gname, f) in enumerate(groups):
     sub = [k for k in ks if f(R[0][1][k]["factors"]["object_position"])]
@@ -39,7 +41,7 @@ ax.set_xticks(range(len(groups)), [g for g, _ in groups])
 ax.set_ylabel("rollout 成功率（%）"); ax.set_ylim(0, 110)
 ax.yaxis.grid(True, color="#e5e5e5"); ax.set_axisbelow(True)
 ax.set_title("Cup Stacking：同一組 50 個測試場景（eval 檔、seed 42）", loc="left", fontsize=12)
-ax.legend(frameon=False, fontsize=9, loc="upper left", ncol=2)
+ax.legend(frameon=False, fontsize=9, loc="upper center", bbox_to_anchor=(0.5, -0.08), ncol=3)
 fig.tight_layout(); fig.savefig(f"{OUT}/success_by_region.png", dpi=150); plt.close(fig)
 
 # 圖 2：HG-DAgger 介入 → 專家接手結果（依閘門原因、夾爪狀態）
