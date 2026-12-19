@@ -9,7 +9,7 @@
 - policy：LeRobot ACT，100k 步，batch 8，chunk 100，n_action_steps 100，訓練 seed 1000（LeRobot 預設）。**只換訓練資料，其他都不變。**
   - 註：sdd.md 原本寫 cup-act-r1r2 用 seed 42，實際是 1000。所有模型都照實際設定。
 - 評估：`eval/cup_stacking_eval.py`，seed 42，50 集，每集 20 秒。成功條件：xy ≤ 2 cm 且高度差 8～10 cm。
-- 因為 seed 相同，**每個模型測的是同一組 50 個場景**，可以逐集比較（`logs/compare_rollouts.py`）。
+- 因為 seed 相同，**每個模型測的是同一組 50 個場景**，可以逐集比較（`scripts/r3/compare_rollouts.py`）。
 - 收集資料從不使用 seed 42。r3b 的 116 個場景和測試場景最近差 1.3 cm（4 維位置距離），沒有重複。
 
 ## 2. 資料集
@@ -106,9 +106,9 @@ store compare 的結果：
 
 目的：區分「r1r2r3ab 變好是因為 HG-DAgger 片段」還是「只是資料變多」。對照組加入的是一般 state machine 從頭開始的完整示範（原本 task cfg 範圍，seed 3500 起）。
 
-- D5（`logs/d5_control_pipeline.sh`）：原本要收 32 集成功示範，但 `--num_demos` 其實是嘗試次數，只收到 18 集。r1r2r3ac 是 63,070 幀，比 r1r2r3ab 少 11.5%。
+- D5（`scripts/r3/d5_control_pipeline.sh`）：原本要收 32 集成功示範，但 `--num_demos` 其實是嘗試次數，只收到 18 集。r1r2r3ac 是 63,070 幀，比 r1r2r3ab 少 11.5%。
   - 結果 20/50（40%）。和 r1r2r3ab 逐集比較：只有 ab 成功 23 集、只有 ac 成功 2 集（p < 0.001）。
-- D5b（`logs/d5b_control_pipeline.sh`）：再收 30 次嘗試（19 集）→ r1r2r3ac2 74,375 幀（比 r1r2r3ab 多 4.3%）→ cup-act-r1r2r3ac2。
+- D5b（`scripts/r3/d5b_control_pipeline.sh`）：再收 30 次嘗試（19 集）→ r1r2r3ac2 74,375 幀（比 r1r2r3ab 多 4.3%）→ cup-act-r1r2r3ac2。
   - 結果 19/50（38%）。和 r1r2r3ab 逐集比較：只有 ab 成功 22 集、只有 ac2 成功 0 集（p < 0.001）。和 r1r2 比較 p = 1.0。
 
 只加一般示範時，幀數和成功率：
@@ -136,8 +136,8 @@ store compare 的結果：
 
 ## 7. 重現
 
-- 收集：`scripts/hgdagger_collect.py`（M2/M5）、`logs/collect_r3a.py` + `logs/collect_r3a.sh`（M3）。
-- 合併：`logs/merge_datasets.py`。
-- 流程：`logs/m4_pipeline.sh`、`logs/m5_collect.sh`、`logs/m5_check.py`、`logs/m6_pipeline.sh`、`logs/d5_control_pipeline.sh`。
-- 比較與圖：`logs/compare_rollouts.py`、`logs/make_r3_figures.py`。
-- 注意：`logs/` 在 git exclude 裡，不會被 commit；如果組員需要，要另外處理。
+- 收集：`scripts/hgdagger_collect.py`（M2/M5）、`scripts/r3/collect_r3a.py` + `scripts/r3/collect_r3a.sh`（M3）。
+- 合併：`scripts/r3/merge_datasets.py`。
+- 流程：`scripts/r3/m4_pipeline.sh`、`scripts/r3/m5_collect.sh`、`scripts/r3/m5_check.py`、`scripts/r3/m6_pipeline.sh`、`scripts/r3/d5_control_pipeline.sh`。
+- 比較與圖：`scripts/r3/compare_rollouts.py`、`scripts/r3/make_r3_figures.py`。
+- 這些腳本都在 `scripts/r3/`，說明和執行順序見 `scripts/r3/README.md`。
