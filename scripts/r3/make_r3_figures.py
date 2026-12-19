@@ -79,3 +79,24 @@ ax.xaxis.grid(True, color="#e5e5e5"); ax.set_axisbelow(True)
 ax.set_title(f"HG-DAgger 第 1 輪：{len(H)} 次嘗試的結果", loc="left", fontsize=12)
 fig.tight_layout(); fig.savefig(f"{OUT}/attempt_outcomes.png", dpi=150); plt.close(fig)
 print("written:", os.listdir(OUT))
+
+# 圖 4：第 1 輪 vs 第 2 輪 嘗試結果比例（100% 堆疊橫條）
+p2 = "outputs/hgdagger/cup-stacking-r3b-hgdagger-it2.jsonl"
+if os.path.exists(p2):
+    rounds = [("第 1 輪\n新手 r1r2r3a（34%）", H), ("第 2 輪\n新手 r1r2r3ab（82%）", [json.loads(l) for l in open(p2)])]
+    fig, ax = plt.subplots(figsize=(9, 3.2))
+    for yi, (rn, rows) in enumerate(rounds):
+        cnt = collections.Counter(d["outcome"] for d in rows); left = 0
+        for oi, o in enumerate(order):
+            w_ = 100 * cnt[o] / len(rows)
+            ax.barh(1 - yi, w_, left=left, color=SLOTS[oi], edgecolor="white", linewidth=2,
+                    label=names[o] if yi == 0 else None)
+            if w_ >= 6:
+                ax.text(left + w_ / 2, 1 - yi, f"{cnt[o]}", ha="center", va="center", fontsize=9, color="white")
+            left += w_
+        ax.text(101, 1 - yi, f"共 {len(rows)} 次", va="center", fontsize=9, color="#666666")
+    ax.set_yticks([1, 0], [r for r, _ in rounds]); ax.set_xlim(0, 112); ax.set_xlabel("佔全部嘗試的比例（%）")
+    ax.set_title("HG-DAgger 兩輪收集：新手變強後，需要專家接手的比例下降", loc="left", fontsize=12)
+    ax.legend(frameon=False, fontsize=9, loc="upper center", bbox_to_anchor=(0.45, -0.3), ncol=4)
+    fig.tight_layout(); fig.savefig(f"{OUT}/rounds_comparison.png", dpi=150); plt.close(fig)
+    print("written: rounds_comparison.png")

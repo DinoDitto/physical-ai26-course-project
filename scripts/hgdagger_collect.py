@@ -71,6 +71,12 @@ parser.add_argument("--save_criterion", choices=["eval", "sm"], default="eval",
                          "machine's success_mask (the criterion of rounds r1/r2).")
 parser.add_argument("--save_frames", type=int, default=0,
                     help="Save front+wrist frames (PNG) for the first N attempts, under <sidecar>_frames/.")
+parser.add_argument("--video_every", type=int, default=0,
+                    help="With --save_frames: save a frame every N steps in both phases (2 -> 30 fps video) "
+                         "instead of the sparse default (policy every 60, expert every 40).")
+parser.add_argument("--allow_eval_seed_for_video", action="store_true",
+                    help="Allow --seed 42 together with --dry_run, only to film the evaluation scenes "
+                         "for the report. Nothing is recorded to a dataset.")
 # Gate parameters (sdd.md section 3.2)
 parser.add_argument("--lifted_dz", type=float, default=0.03)
 parser.add_argument("--grasp_dist", type=float, default=0.12,
@@ -91,7 +97,7 @@ args_cli = parser.parse_args()
 
 if args_cli.observe_only:
     args_cli.dry_run = True
-if args_cli.seed == 42:
+if args_cli.seed == 42 and not (args_cli.allow_eval_seed_for_video and args_cli.dry_run):
     raise SystemExit("--seed 42 is the evaluation seed; collecting with it would train on the test scenes.")
 if not args_cli.dry_run and not args_cli.dataset_repo_id:
     raise SystemExit("--dataset_repo_id is required unless --dry_run.")
@@ -445,7 +451,7 @@ def main():
                 gripper_cmd = float(action[0, 7])
                 obs, *_ = env.step(action)
                 step += 1
-                if want_frames and step % 60 == 0:
+                if want_frames and step % (a.video_every or 60) == 0:
                     save_frames(obs, os.path.join(fdir, f"a_policy_{step:04d}.png"))
                 if step == a.z0_step:
                     gate.z0 = float(pos(env, "blue_cup")[2])
@@ -487,7 +493,7 @@ def main():
                     obs, *_ = env.step(sm.get_action(env))
                     sm.advance()
                     e += 1
-                    if want_frames and e % 40 == 0:
+                    if want_frames and e % (a.video_every or 40) == 0:
                         save_frames(obs, os.path.join(fdir, f"c_expert_{e:04d}.png"))
                 rec["expert_steps"] = e
                 rec["abort"] = gate.abort_reason()

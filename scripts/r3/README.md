@@ -30,8 +30,12 @@
 | M6 | `m6_pipeline.sh` | 合併 r1r2r3ab → 訓練 → rollout → compare |
 | D5 | `d5_control_pipeline.sh`、`d5b_control_pipeline.sh` | 同幀數對照組：加一般 state machine 示範，訓練、rollout |
 | M7 | `compare_rollouts.py` | 逐集比較多個 rollout（同 seed → 同場景），分區域成功數，McNemar 檢定 |
-| M7 | `make_r3_figures.py` | 產生 `my_notes/figures/r3/` 的圖 |
+| M7 | `make_r3_figures.py` | 產生 `my_notes/figures/r3/` 的圖（參數：對照組、第 2 輪的 rollout log） |
 | — | `collect.sh` | 一般收資料（`generate.py` 的包裝），`regress_sm.sh` 會用到 |
+| 第 2 輪 | `it2_pipeline.sh` | HG-DAgger 第 2 輪：新手 cup-act-r1r2r3ab → 收 30 段 → r1r2r3abb2 → 訓練 → rollout → 比較 |
+| 報告 | `make_method_diagram.py` | 方法流程圖 `my_notes/figures/r3/method_flow.png` |
+| 報告 | `film_report_videos.sh` | 用 `hgdagger_collect.py --dry_run --video_every 2` 拍影格（接手示範＋同場景三模型） |
+| 報告 | `make_report_videos.py` | 影格 → `my_notes/videos/r3/*.mp4` 和關鍵影格圖（`--only takeover/keyframes/eval`） |
 
 ## 例子
 
