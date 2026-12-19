@@ -1,7 +1,8 @@
-"""M5 驗收：r3b 能用 LeRobotDataset 載入、欄位與 r1r2 相同、旁記檔集數吻合；印出介入指標。"""
-import json, collections
+"""M5 驗收：r3b 能用 LeRobotDataset 載入、欄位與 r1r2 相同、旁記檔集數吻合；印出介入指標。
+用法：python scripts/r3/m5_check.py [dataset 名稱，預設 cup-stacking-r3b-hgdagger-it1]"""
+import json, collections, sys
 from lerobot.datasets.lerobot_dataset import LeRobotDataset
-name = "cup-stacking-r3b-hgdagger-it1"
+name = sys.argv[1] if len(sys.argv) > 1 else "cup-stacking-r3b-hgdagger-it1"
 d = LeRobotDataset(f"DinoDitto/{name}", root=f"datasets/DinoDitto/{name}")
 ref = json.load(open("datasets/DinoDitto/cup-stacking-r1r2/meta/info.json"))
 fa = {k: (v["dtype"], tuple(v["shape"])) for k, v in d.meta.info["features"].items()}
