@@ -23,7 +23,8 @@
 | cup-stacking-r1r2r3ab | r1r2 + r3a + r3b | 118 | 71,280 |
 | cup-stacking-r3c-smctrl | 對照組：一般 state machine 完整示範（D5，32 次嘗試） | 18 | 10,710 |
 | cup-stacking-r1r2r3ac | r1r2 + r3a + r3c（幀數比 r1r2r3ab 少 11.5%） | 106 | 63,070 |
-| cup-stacking-r1r2r3ac2 | r1r2r3ac + r3c2（D5b，目標幀數 ≥ r1r2r3ab） | （待補） | （待補） |
+| cup-stacking-r3c2-smctrl | 對照組補收（D5b，30 次嘗試，seed 3501） | 19 | 11,305 |
+| cup-stacking-r1r2r3ac2 | r1r2r3ac + r3c2（幀數比 r1r2r3ab 多 4.3%） | 125 | 74,375 |
 
 Object Pose 覆蓋（`my_specs/cup_stacking/object_pose.ttl`，4×4 格，每格 ≥ 2 集）：
 
@@ -43,7 +44,7 @@ Object Pose 覆蓋（`my_specs/cup_stacking/object_pose.ttl`，4×4 格，每格
 | cup-act-r1r2r3a | r1r2r3a | 88 | 52,360 | 17/50（34%） | `outputs/rollout/20261219-080833.jsonl` |
 | cup-act-r1r2r3ab | r1r2r3ab | 118 | 71,280 | **41/50（82%）** | `outputs/rollout/20261219-114600.jsonl` |
 | cup-act-r1r2r3ac（對照，幀數不足） | r1r2r3ac | 106 | 63,070 | 20/50（40%） | `outputs/rollout/20261219-140919.jsonl` |
-| cup-act-r1r2r3ac2（同幀數對照） | r1r2r3ac2 | （待補） | （待補） | （待補） | （待補） |
+| cup-act-r1r2r3ac2（同幀數對照） | r1r2r3ac2 | 125 | 74,375 | 19/50（38%） | `outputs/rollout/20261219-163917.jsonl` |
 
 ![各區域成功率](figures/r3/success_by_region.png)
 
@@ -56,6 +57,8 @@ Object Pose 覆蓋（`my_specs/cup_stacking/object_pose.ttl`，4×4 格，每格
 | 粉杯 y < 6.43 | 13 | 3 | 3 | 7 |
 | 其他 | 26 | 17 | 12 | 26 |
 
+同幀數對照 r1r2r3ac2 的分區域：藍杯 x < 8.85 是 2/16、角落 0/4、粉杯 y < 6.43 是 3/13、其他 14/26。
+
 逐集比較（McNemar 精確檢定，只看「一邊成功、另一邊失敗」的集數）：
 
 | 比較 | 只有前者成功 | 只有後者成功 | p |
@@ -63,6 +66,8 @@ Object Pose 覆蓋（`my_specs/cup_stacking/object_pose.ttl`，4×4 格，每格
 | r1r2 vs r1r2r3a | 7 | 4 | 0.55 |
 | r1r2 vs r1r2r3ab | 1 | 22 | < 0.001 |
 | r1r2r3a vs r1r2r3ab | 0 | 24 | < 0.001 |
+| r1r2r3ac2 vs r1r2r3ab | 0 | 22 | < 0.001 |
+| r1r2 vs r1r2r3ac2 | 7 | 6 | 1.0 |
 
 store compare 的結果：
 - r1r2r3a：覆蓋內 17/46，覆蓋外 0/4。
@@ -103,7 +108,8 @@ store compare 的結果：
 
 - D5（`logs/d5_control_pipeline.sh`）：原本要收 32 集成功示範，但 `--num_demos` 其實是嘗試次數，只收到 18 集。r1r2r3ac 是 63,070 幀，比 r1r2r3ab 少 11.5%。
   - 結果 20/50（40%）。和 r1r2r3ab 逐集比較：只有 ab 成功 23 集、只有 ac 成功 2 集（p < 0.001）。
-- D5b（`logs/d5b_control_pipeline.sh`）：補到幀數 ≥ 71,280 → cup-act-r1r2r3ac2。結果：（進行中）
+- D5b（`logs/d5b_control_pipeline.sh`）：再收 30 次嘗試（19 集）→ r1r2r3ac2 74,375 幀（比 r1r2r3ab 多 4.3%）→ cup-act-r1r2r3ac2。
+  - 結果 19/50（38%）。和 r1r2r3ab 逐集比較：只有 ab 成功 22 集、只有 ac2 成功 0 集（p < 0.001）。和 r1r2 比較 p = 1.0。
 
 只加一般示範時，幀數和成功率：
 
@@ -112,7 +118,7 @@ store compare 的結果：
 | r1r2 | 29,750 | 40% |
 | r1r2r3a | 52,360 | 34% |
 | r1r2r3ac | 63,070 | 40% |
-| r1r2r3ac2 | （待補） | （待補） |
+| r1r2r3ac2 | 74,375 | 38% |
 | r1r2r3ab（含 HG-DAgger 片段） | 71,280 | 82% |
 
 ## 6. 限制（請在報告中說明）
