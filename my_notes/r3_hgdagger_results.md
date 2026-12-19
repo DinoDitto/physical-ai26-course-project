@@ -21,8 +21,9 @@
 | cup-stacking-r3b-hgdagger-it1 | HG-DAgger 第 1 輪：專家接手後的片段（M5） | 30 | 18,920 |
 | cup-stacking-r1r2r3a | r1r2 + r3a | 88 | 52,360 |
 | cup-stacking-r1r2r3ab | r1r2 + r3a + r3b | 118 | 71,280 |
-| cup-stacking-r3c-smctrl | 對照組：一般 state machine 完整示範（D5） | （待補） | （待補） |
-| cup-stacking-r1r2r3ac | r1r2 + r3a + r3c（和 r1r2r3ab 幀數接近） | （待補） | （待補） |
+| cup-stacking-r3c-smctrl | 對照組：一般 state machine 完整示範（D5，32 次嘗試） | 18 | 10,710 |
+| cup-stacking-r1r2r3ac | r1r2 + r3a + r3c（幀數比 r1r2r3ab 少 11.5%） | 106 | 63,070 |
+| cup-stacking-r1r2r3ac2 | r1r2r3ac + r3c2（D5b，目標幀數 ≥ r1r2r3ab） | （待補） | （待補） |
 
 Object Pose 覆蓋（`my_specs/cup_stacking/object_pose.ttl`，4×4 格，每格 ≥ 2 集）：
 
@@ -41,7 +42,8 @@ Object Pose 覆蓋（`my_specs/cup_stacking/object_pose.ttl`，4×4 格，每格
 | cup-act-r1r2 | r1r2 | 50 | 29,750 | 20/50（40%） | `outputs/rollout/20261218-203616.jsonl` |
 | cup-act-r1r2r3a | r1r2r3a | 88 | 52,360 | 17/50（34%） | `outputs/rollout/20261219-080833.jsonl` |
 | cup-act-r1r2r3ab | r1r2r3ab | 118 | 71,280 | **41/50（82%）** | `outputs/rollout/20261219-114600.jsonl` |
-| cup-act-r1r2r3ac（對照） | r1r2r3ac | （待補） | （待補） | （待補） | （待補） |
+| cup-act-r1r2r3ac（對照，幀數不足） | r1r2r3ac | 106 | 63,070 | 20/50（40%） | `outputs/rollout/20261219-140919.jsonl` |
+| cup-act-r1r2r3ac2（同幀數對照） | r1r2r3ac2 | （待補） | （待補） | （待補） | （待補） |
 
 ![各區域成功率](figures/r3/success_by_region.png)
 
@@ -97,7 +99,21 @@ store compare 的結果：
 
 ## 5. 同幀數對照組（D5）
 
-（進行中，`logs/d5_control_pipeline.sh`，結果出來後補）
+目的：區分「r1r2r3ab 變好是因為 HG-DAgger 片段」還是「只是資料變多」。對照組加入的是一般 state machine 從頭開始的完整示範（原本 task cfg 範圍，seed 3500 起）。
+
+- D5（`logs/d5_control_pipeline.sh`）：原本要收 32 集成功示範，但 `--num_demos` 其實是嘗試次數，只收到 18 集。r1r2r3ac 是 63,070 幀，比 r1r2r3ab 少 11.5%。
+  - 結果 20/50（40%）。和 r1r2r3ab 逐集比較：只有 ab 成功 23 集、只有 ac 成功 2 集（p < 0.001）。
+- D5b（`logs/d5b_control_pipeline.sh`）：補到幀數 ≥ 71,280 → cup-act-r1r2r3ac2。結果：（進行中）
+
+只加一般示範時，幀數和成功率：
+
+| 模型 | 幀數 | 成功 |
+|---|---|---|
+| r1r2 | 29,750 | 40% |
+| r1r2r3a | 52,360 | 34% |
+| r1r2r3ac | 63,070 | 40% |
+| r1r2r3ac2 | （待補） | （待補） |
+| r1r2r3ab（含 HG-DAgger 片段） | 71,280 | 82% |
 
 ## 6. 限制（請在報告中說明）
 
@@ -105,7 +121,7 @@ store compare 的結果：
 2. **只做了 1 輪迭代**（k = 1），沒有用 r1r2r3ab 再當新手收第 2 輪。
 3. **只評估 50 集**。r1r2 和 r1r2r3a 的差距在雜訊範圍內（p = 0.55）。
 4. **GPU 上的 ACT rollout 不能逐位元重現**，同一個 checkpoint 再跑一次可能差幾集。每個模型也只訓練一次（一個訓練 seed）。
-5. **資料量不同**：r1r2r3ab 比 r1r2r3a 多 36% 幀數，D5 對照組就是為了處理這點。
+5. **資料量不同**：r1r2r3ab 比 r1r2r3a 多 36% 幀數，D5／D5b 對照組就是為了處理這點。對照組控制了幀數，但沒有控制「片段從中途開始」和「狀態分佈」這兩個差異；這兩點正是 HG-DAgger 方法本身的一部分。
 6. **r3a 同時增加了覆蓋和資料量**（38 集，比最低需求 13 集多），所以 r1r2 → r1r2r3a 不是只改變覆蓋。
 7. **專家本身有做不到的地方**：從頭開始時，最遠的藍杯角落成功率約 0。依照決策 A，沒有修改專家。
 8. **r3b 片段的第一幀不是初始姿勢**，所以 store 的 Object Pose 覆蓋不能用來評估 r3b。
